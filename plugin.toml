@@ -1,0 +1,7 @@
+schema = 1
+id = "usage-meters"
+name = "Usage Meters"
+version = "0.1.0"
+description = "AI subscription quota remaining as meters in the widget bar, one per subscription (from omp usage)."
+host = "host.luau"
+styles = ["usage-meters.css"]

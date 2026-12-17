@@ -1,0 +1,43 @@
+/* Quota is global, ambient state: it sits at the bar's far end, where Tern
+   puts plugin segments, leaving the left for the pane's own context. */
+#widgetbar .wg[data-plugin='usage-meters']:not(.wg[data-plugin='usage-meters'] ~ .wg) {
+	margin-left: auto;
+}
+
+#widgetbar .wg[data-plugin='usage-meters'] {
+	/* A healthy meter's fill and its label are one color, a step above meta
+	   text so the bar reads; warn and error recolor both together. */
+	&:not([data-tone]) {
+		color: var(--t2);
+	}
+	.wg-fill {
+		background: currentColor;
+	}
+	.wg-arc {
+		stroke: currentColor;
+	}
+	/* The track stays neutral at every tone: a tinted track made an empty
+	   meter look like a full, dim one. */
+	.wg-bar {
+		height: 6px;
+		background: rgb(from var(--t1) r g b / 14%);
+	}
+	/* Tern clips a full-width pill to `--v`, so a few percent leaves a
+	   crescent sliver of its rounded end. Size the pill instead, at least as
+	   wide as it is tall (a round cap) whenever anything is left; 0 stays empty. */
+	.wg-fill {
+		clip-path: none;
+		width: max(calc(var(--v, 0) * 100%), min(6px, calc(var(--v, 0) * 100000px)));
+		transition: width 0.4s ease-out;
+	}
+	.wg-track {
+		stroke: rgb(from var(--t1) r g b / 14%);
+	}
+	.wg-v {
+		font-variant-numeric: tabular-nums;
+	}
+	/* Each label sits closer to its own bar than to the next meter. */
+	& + .wg[data-plugin='usage-meters'] {
+		margin-left: 6px;
+	}
+}
