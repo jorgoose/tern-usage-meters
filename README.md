@@ -2,14 +2,14 @@
 
 A small [Tern](https://stencil.so/tern) plugin that shows how much quota each AI subscription has left, as one meter per subscription at the far end of the **widget bar**. Each meter is filled by the subscription's tightest window (the 5-hour or weekly limit, whichever is lower), turns amber at 25% or less and red at 10% or less. Hovering or clicking a meter opens a card with every window, its reset countdown and a Refresh button.
 
-![Widget bar meters for Claude, Codex, Go, Grok and Antigravity, with the Antigravity card open](docs/preview.png)
+![Widget bar meters for Claude, Codex, Go, Grok and Antigravity's Gemini and Claude/GPT pools, with the AG · Gemini card open](docs/preview.png)
 
 The numbers come from [omp](https://github.com/can1357/oh-my-pi)'s `omp usage --json --redact`, the same source as the meters on the [Samsung TV dashboard](https://github.com/jorgoose/samsung-tv), and from the Antigravity CLI's `agy usage --json`. The plugin makes no network requests of its own and adds no panes or keybindings.
 
 ## Requirements
 
 - omp installed at `~/.local/share/tern/omp/bin/omp` (where Tern installs it) or `~/.local/bin/omp`, signed in to the subscriptions you want to see. Supported: Claude (`anthropic`), Codex (`openai-codex`), OpenCode Go (`opencode-go`) and SuperGrok (`xai-oauth`).
-- For Antigravity: agy 1.5.22 or later at `~/.local/bin/agy`, signed in (run `agy` once and pick a login method). Without agy, its meter takes no room.
+- For Antigravity: agy 1.5.22 or later at `~/.local/bin/agy`, signed in (run `agy` once and pick a login method). Without agy, its meters take no room.
 
 ## Install
 
@@ -17,10 +17,11 @@ The numbers come from [omp](https://github.com/can1357/oh-my-pi)'s `omp usage --
 tern plugin install github.com/jorgoose/tern-usage-meters
 ```
 
-A plugin only offers widgets; you place them. Open palette › **Edit widgets…** and add **Claude quota**, **Codex quota**, **OpenCode Go quota**, **SuperGrok quota** and **Antigravity quota**, or set the bar from a shell:
+A plugin only offers widgets; you place them. Open palette › **Edit widgets…** and add **Claude quota**, **Codex quota**, **OpenCode Go quota**, **SuperGrok quota**, **AG · Gemini quota** and **AG · Claude/GPT quota**, or set the bar from a shell:
 
 ```sh
-tern ctl widgets set usage-meters/claude usage-meters/codex usage-meters/go usage-meters/grok usage-meters/agy
+tern ctl widgets set usage-meters/claude usage-meters/codex usage-meters/go usage-meters/grok \
+  usage-meters/ag-gemini usage-meters/ag-claude
 ```
 
 That command replaces whatever the bar holds, so list your other widgets in it too. Widgets placed before the meters stay on the left; the meters and anything after them sit at the right end.
@@ -46,7 +47,7 @@ Bars are the default because equal-length bars compare at a glance. Any value ab
 ## Behavior
 
 - **Percent:** the remaining fraction of the tightest general window, rounded; `<1%` and `>99%` cover the edges. Claude's model-only caps (such as the weekly Fable limit) are left out. When a subscription has two caps on one window (Grok's credits and product limits), the lower one counts.
-- **Antigravity:** agy reports a 5-hour and a weekly limit for each model group (Gemini; Claude and GPT). The `Agy` meter shows the tightest of all four, so one exhausted group turns it red; the card lists each as `Gemini 5h`, `Claude/GPT Week` and so on. A window agy hasn't started yet has no reset time and shows no countdown; an unused 5-hour window always reads `resets in 5h 0m`.
+- **Antigravity:** agy has two separate pools, each with its own 5-hour and weekly limit: Gemini models (bucket ids `gemini-…`) and Claude and GPT models (`3p-…`). Spending one doesn't touch the other, so each gets its own meter, `AG Gemini` and `AG Claude`, as on the Samsung TV dashboard. A window agy hasn't started yet has no reset time and shows no countdown; an unused 5-hour window always reads `resets in 5h 0m`.
 - **Color:** neutral above 25%, amber at 25% or less, red at 10% or less. The label and fill change color together; the empty track stays neutral so an empty meter looks empty.
 - **Card:** one row per window, e.g. `5h  75% left · resets in 3h 59m`, then `Updated  Just now  [Refresh]`. A failed poll adds an `Error` row (`agy: not signed in` when agy's sign-in lapsed) and keeps the last good numbers on screen. Refresh re-runs only that meter's source.
 - **Stale data:** a report older than 30 minutes, or one whose window has already reset, shows `Claude –` in muted text and `Awaiting refresh` in the card.
@@ -81,7 +82,7 @@ tern plugin link .
 tern plugin reload usage-meters
 ```
 
-`plugin.toml` is the manifest. `host.luau` polls omp and agy, parses their reports and offers the five widgets with their cards and the Refresh action. `usage-meters.css` places the meters at the bar's far end and draws the bars and rings.
+`plugin.toml` is the manifest. `host.luau` polls omp and agy, parses their reports and offers the six widgets with their cards and the Refresh action. `usage-meters.css` places the meters at the bar's far end and draws the bars and rings.
 
 ### Verification
 
@@ -99,6 +100,8 @@ Version 0.2.0 adds Antigravity, checked the same way:
 2. The other four meters still matched omp (Claude 56%, Codex 5%, Go 37%, Grok 80%), and Grok's two weekly caps showed as one `Week` row.
 3. With agy swapped for a script that prints agy's sign-in error and exits 1, the meter showed `Agy –` and its card `Error  agy: not signed in`.
 4. Clicking Refresh on the Antigravity card started `agy usage --json` at once.
+
+Version 0.3.0 splits Antigravity into its two pools. Each meter matched its pool's tightest bucket in `agy usage --json`, and each card listed only that pool's 5h and Week windows.
 
 No headless test suite is bundled: what matters is Tern's actual rendering of the bar and cards. Recheck these after changing the CSS or after a Tern update.
 

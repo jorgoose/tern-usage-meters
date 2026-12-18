@@ -8,7 +8,9 @@ local PROVIDERS = {
 	{ id = "openai-codex", source = "omp", widget = "codex", short = "Codex", name = "Codex" },
 	{ id = "opencode-go", source = "omp", widget = "go", short = "Go", name = "OpenCode Go" },
 	{ id = "xai-oauth", source = "omp", widget = "grok", short = "Grok", name = "SuperGrok" },
-	{ id = "antigravity", source = "agy", widget = "agy", short = "Agy", name = "Antigravity" },
+	-- Antigravity's two pools, as on the TV: spending one doesn't touch the other.
+	{ id = "gemini", source = "agy", widget = "ag-gemini", short = "AG Gemini", name = "AG · Gemini" },
+	{ id = "3p", source = "agy", widget = "ag-claude", short = "AG Claude", name = "AG · Claude/GPT" },
 }
 local WINDOW_LABELS = { ["5h"] = "5h", ["7d"] = "Week", ["1w"] = "Week", weekly = "Week", monthly = "Month" }
 local WINDOW_ORDER = { ["5h"] = 1, Week = 2, Month = 3 }
@@ -58,32 +60,22 @@ local function fraction(x)
 	return nil
 end
 
--- Windows in a stable order: group by group, 5h before Week before Month.
+-- Windows in a stable order, 5h before Week before Month. Two caps on one
+-- window (Grok's credits and product limits) keep the tighter.
 local function sort_windows(windows)
-	for i, w in windows do
-		w.order = i
-	end
 	table.sort(windows, function(a, b)
-		if a.group ~= b.group then
-			return a.order < b.order
-		end
-		return (WINDOW_ORDER[a.window] or 9) < (WINDOW_ORDER[b.window] or 9)
+		return (WINDOW_ORDER[a.label] or 9) < (WINDOW_ORDER[b.label] or 9)
 	end)
-	-- One window per group and label: two caps on one window (Grok's credits
-	-- and product limits) keep the tighter.
 	local out = {}
 	for _, w in windows do
 		local last = out[#out]
-		if last and last.group == w.group and last.window == w.window then
+		if last and last.label == w.label then
 			if w.remaining < last.remaining then
 				out[#out] = w
 			end
 		else
 			table.insert(out, w)
 		end
-	end
-	for _, w in out do
-		w.label = if w.group then `{w.group} {w.window}` else w.window
 	end
 	return out
 end
@@ -100,7 +92,7 @@ local function parse_omp(doc)
 			local general = report.provider ~= "anthropic" or limit.id == "anthropic:5h" or limit.id == "anthropic:7d"
 			if label and general and remaining then
 				table.insert(windows, {
-					window = label,
+					label = label,
 					remaining = remaining,
 					reset = if type(window.resetsAt) == "number" then window.resetsAt else nil,
 				})
@@ -113,26 +105,29 @@ local function parse_omp(doc)
 	return result
 end
 
--- `agy usage --json`: model groups (Gemini; Claude and GPT), each with its own
--- weekly and 5-hour bucket. A bucket without `remaining_fraction` has no data.
+-- `agy usage --json`: pools of models, each with its own weekly and 5-hour
+-- bucket, keyed like the TV by the bucket id's prefix: `gemini-…` and `3p-…`
+-- (Claude and GPT). A bucket without `remaining_fraction` has no data.
 local function parse_agy(doc)
 	local groups = doc.command and doc.command.data and doc.command.data.groups
-	local windows = {}
+	local pools = {}
 	for _, group in groups or {} do
-		local name = type(group.name) == "string" and group.name or "Models"
-		name = string.gsub(string.gsub(name, "%s+[Mm]odels$", ""), " and ", "/")
 		for _, bucket in group.buckets or {} do
+			local pool = type(bucket.id) == "string" and string.match(bucket.id, "^([^-]+)-")
 			local label = WINDOW_LABELS[bucket.window]
 			local remaining = fraction(bucket.remaining_fraction)
-			if label and remaining then
-				table.insert(windows, { group = name, window = label, remaining = remaining, reset = epoch_ms(bucket.reset_time) })
+			if pool and label and remaining then
+				pools[pool] = pools[pool] or {}
+				table.insert(pools[pool], { label = label, remaining = remaining, reset = epoch_ms(bucket.reset_time) })
 			end
 		end
 	end
-	if #windows == 0 then
-		return {}
+	local now_ms = os.time() * 1000
+	local result = {}
+	for pool, windows in pools do
+		result[pool] = { windows = sort_windows(windows), at = now_ms }
 	end
-	return { antigravity = { windows = sort_windows(windows), at = os.time() * 1000 } }
+	return result
 end
 
 local SOURCES = {
